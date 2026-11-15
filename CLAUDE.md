@@ -17,6 +17,7 @@ Moved from SQLite (sql.js) to PGlite on 2026-11-05 (commit `90bfb90`), because t
 - Task `id`s stay stable when a task is rewritten: saved progress and collaboration use them.
 - The PGlite version in `package.json` and `static/pg-worker.js` stays identical.
 - Lesson text comes in `en` and `ru`, and describes PostgreSQL behaviour.
+- Unless a lesson sets `check: "values"`, the server compares column names too. Name every required column in the task text, and give aggregates an explicit `AS alias` (`total`, `order_count`), so the check stays unambiguous.
 
 ## Frontend conventions (`static/index.html`)
 
@@ -33,7 +34,7 @@ Moved from SQLite (sql.js) to PGlite on 2026-11-05 (commit `90bfb90`), because t
 
 ## Verifying a change
 
-The repo has no automated tests. `make check` checks structure and that results are fresh; `make results` runs all SQL. To exercise the real path, run each task's answer in the browser through `db.run` and POST it to `/api/check`, with answers from `/api/answers/<id>` after a teacher login. All 285 tasks passed this way on 2026-11-05, and lessons 4 (aggregates, 30 tasks) and 5 (GROUP BY, 38 tasks) on 2026-11-11. `db.run` returns a list of results; send the last one's `columns` and `rows`. Clear `sqlt-*` keys from `localStorage` afterwards.
+The repo has no automated tests. `make check` checks structure and that results are fresh; `make results` runs all SQL. To exercise the real path, run each task's answer in the browser through `db.run` and POST it to `/api/check`, with answers from `/api/answers/<id>` after a teacher login. All 285 tasks passed this way on 2026-11-05, lessons 4 (aggregates, 30 tasks) and 5 (GROUP BY, 38 tasks) on 2026-11-11, and lesson 6 (JOIN, 35 tasks) on 2026-11-15. `db.run` returns a list of results; send the last one's `columns` and `rows`. Clear `sqlt-*` keys from `localStorage` afterwards.
 
 ## Open as of 2026-11-05
 

@@ -2982,9 +2982,325 @@ INSERT INTO sales VALUES
         },
         {
             "id": 6,
-            "available": False,
+            "available": True,
             "title": {"en": "JOINs", "ru": "JOIN"},
-            "topics": {"en": "INNER, LEFT, RIGHT, FULL, SELF JOIN", "ru": "INNER, LEFT, RIGHT, FULL, SELF JOIN"},
+            "topics": {"en": "Keys, INNER, LEFT, RIGHT, FULL and SELF JOIN, row multiplication, ON vs WHERE",
+                        "ru": "Ключи, INNER, LEFT, RIGHT, FULL и SELF JOIN, размножение строк, ON и WHERE"},
+            "theory": {
+                "en": """<p>Until now every query read <b>one table</b>. Real questions need several: orders live in one table, customer names in another. <code>JOIN</code> glues rows of two tables together <b>by a matching key</b>.</p>
+<p><b>Keys.</b> A <b>primary key</b> identifies a row: <code>customers.customer_id</code>, <code>orders.order_id</code>. A <b>foreign key</b> points to a primary key of another table: <code>orders.customer_id</code> refers to <code>customers.customer_id</code>. This lesson's tables have both, so every order has a real customer and no row points into nowhere.</p>
+<pre class="code">SELECT o.order_id, c.name, o.amount
+FROM orders o
+JOIN customers c ON c.customer_id = o.customer_id;</pre>
+<p><code>o</code> and <code>c</code> are <b>aliases</b>: short names for the tables. Say which table a column comes from (<code>o.order_id</code>): when both tables have a column with the same name, PostgreSQL cannot guess.</p>
+<p><b>Types of JOIN.</b></p>
+<ul>
+<li><b>INNER JOIN</b> (or just <code>JOIN</code>) — only pairs that match in both tables.</li>
+<li><b>LEFT JOIN</b> — all rows of the left table plus the matches; where there is no match, the right columns are <code>NULL</code>.</li>
+<li><b>RIGHT JOIN</b> — the mirror image; rare, usually rewritten as LEFT.</li>
+<li><b>FULL OUTER JOIN</b> — all rows of both tables, with NULLs where there is no pair.</li>
+<li><b>CROSS JOIN</b> — every row with every row; a forgotten join condition gives the same thing by accident.</li>
+<li><b>SELF JOIN</b> — a table joined to itself, for example employee → manager.</li>
+</ul>
+<p><b>The main trap: rows multiply.</b> If one row of the left table matches <b>several</b> rows on the right, the join returns several rows. Then <code>SUM</code> and <code>COUNT</code> see the left row more than once: Alice has 3 orders, so her one customer row becomes 3 rows, and <code>SUM(customers.customer_id)</code> counts her id three times.</p>
+<p>Before every aggregate after a join ask: <b>what is one row of the result?</b> Analysts call it the <i>grain</i>. The total of a customer's orders has the grain “one row = one order”, so do not join order details while summing order amounts. If details must be counted too, count them separately: <code>COUNT(DISTINCT o.order_id)</code> counts orders, <code>COUNT(oi.item_id)</code> counts item rows, and different numbers are not a bug.</p>
+<p><b>NULL in JOIN.</b> <code>NULL</code> is equal to nothing, not even to another NULL: an inner join silently drops rows whose key is NULL, a left join keeps the left row with NULLs on the right. That is how you find rows without a pair: <code>LEFT JOIN ... WHERE right.id IS NULL</code>.</p>
+<p><b>ON and WHERE are not the same.</b> <code>ON</code> is part of the join and says which rows may be paired; <code>WHERE</code> filters the result <b>after</b> the join. A condition on the right table in <code>WHERE</code> removes the NULL rows and turns a LEFT JOIN into an inner one:</p>
+<pre class="code">-- LEFT, but only big orders: customers without one disappear
+... LEFT JOIN orders o ON c.customer_id = o.customer_id
+WHERE o.amount &gt; 100;
+
+-- the condition belongs to the match: every customer stays
+... LEFT JOIN orders o ON c.customer_id = o.customer_id AND o.amount &gt; 100;</pre>
+<p>The exception is <code>WHERE o.order_id IS NULL</code>: that is exactly how you keep only the left rows without a match.</p>
+<p><b>Order of work:</b> <code>FROM → JOIN (ON) → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT</code>. The join happens before filtering and grouping, so grouping sees already multiplied rows.</p>
+<p><code>USING</code> is a short form of <code>ON</code> when the key has the same name in both tables: <code>JOIN customers USING (customer_id)</code>; the key then appears once in the result.</p>""",
+                "ru": """<p>До этого урока каждый запрос читал <b>одну таблицу</b>. Настоящие вопросы требуют нескольких: заказы лежат в одной таблице, имена клиентов — в другой. <code>JOIN</code> склеивает строки двух таблиц <b>по совпадению ключа</b>.</p>
+<p><b>Ключи.</b> <b>Первичный ключ</b> отличает строку от других: <code>customers.customer_id</code>, <code>orders.order_id</code>. <b>Внешний ключ</b> ссылается на первичный ключ другой таблицы: <code>orders.customer_id</code> ссылается на <code>customers.customer_id</code>. В таблицах урока есть и тот, и другой, поэтому у каждого заказа есть настоящий клиент и ни одна строка не ссылается в пустоту.</p>
+<pre class="code">SELECT o.order_id, c.name, o.amount
+FROM orders o
+JOIN customers c ON c.customer_id = o.customer_id;</pre>
+<p><code>o</code> и <code>c</code> — <b>псевдонимы</b>, короткие имена таблиц. Указывай, из какой таблицы столбец (<code>o.order_id</code>): если имя есть в обеих таблицах, PostgreSQL не угадает, какое ты имеешь в виду.</p>
+<p><b>Виды JOIN.</b></p>
+<ul>
+<li><b>INNER JOIN</b> (или просто <code>JOIN</code>) — только пары, которые совпали в обеих таблицах.</li>
+<li><b>LEFT JOIN</b> — все строки левой таблицы плюс совпадения; где совпадения нет, столбцы справа — <code>NULL</code>.</li>
+<li><b>RIGHT JOIN</b> — зеркально LEFT; нужен редко, обычно переписывают через LEFT.</li>
+<li><b>FULL OUTER JOIN</b> — все строки обеих таблиц, с NULL там, где пары нет.</li>
+<li><b>CROSS JOIN</b> — каждая строка с каждой; забытое условие соединения случайно даёт то же самое.</li>
+<li><b>SELF JOIN</b> — таблица соединяется сама с собой, например сотрудник → менеджер.</li>
+</ul>
+<p><b>Главная ловушка: строки размножаются.</b> Если одна строка левой таблицы совпала с <b>несколькими</b> строками правой, JOIN вернёт несколько строк. Тогда <code>SUM</code> и <code>COUNT</code> видят левую строку несколько раз: у Alice 3 заказа, её одна строка клиента превращается в 3 строки, и <code>SUM(customers.customer_id)</code> посчитает её id трижды.</p>
+<p>Перед каждым агрегатом после JOIN спрашивай: <b>что такое одна строка результата?</b> Аналитики называют это <i>зерном</i> (grain). Сумма заказов клиента имеет зерно «одна строка = один заказ», поэтому не соединяй детали заказов, когда суммируешь суммы заказов. Если детали тоже нужно посчитать, считай их отдельно: <code>COUNT(DISTINCT o.order_id)</code> считает заказы, <code>COUNT(oi.item_id)</code> — строки позиций, и разные числа здесь не ошибка.</p>
+<p><b>NULL в JOIN.</b> <code>NULL</code> не равен ничему, даже другому NULL: внутреннее соединение молча выбрасывает строки с NULL в ключе, левое сохраняет левую строку с NULL справа. Так и ищут строки без пары: <code>LEFT JOIN ... WHERE right.id IS NULL</code>.</p>
+<p><b>ON и WHERE — не одно и то же.</b> <code>ON</code> — часть соединения, он говорит, какие строки можно соединить; <code>WHERE</code> фильтрует результат <b>после</b> соединения. Условие на правую таблицу в <code>WHERE</code> убирает строки с NULL и превращает LEFT JOIN во внутреннее соединение:</p>
+<pre class="code">-- LEFT, но только крупные заказы: клиенты без такого исчезнут
+... LEFT JOIN orders o ON c.customer_id = o.customer_id
+WHERE o.amount &gt; 100;
+
+-- условие относится к совпадению: все клиенты остаются
+... LEFT JOIN orders o ON c.customer_id = o.customer_id AND o.amount &gt; 100;</pre>
+<p>Исключение — <code>WHERE o.order_id IS NULL</code>: именно так оставляют только левые строки без пары.</p>
+<p><b>Порядок работы:</b> <code>FROM → JOIN (ON) → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT</code>. Соединение идёт до фильтрации и группировки, поэтому группировка видит уже размноженные строки.</p>
+<p><code>USING</code> — короткая форма <code>ON</code>, когда ключ называется одинаково в обеих таблицах: <code>JOIN customers USING (customer_id)</code>; тогда ключ в результате один.</p>""",
+            },
+            "tips": {
+                "en": [
+                    "<b>Start from the keys.</b> Before section A ask which column identifies a row in <code>customers</code> and which column in <code>orders</code> points to it. The whole lesson is “match the key with the key”.",
+                    "<b>Predict the number of rows.</b> Before every run ask “how many rows will come back?”. A wrong guess at section B or D teaches more than the explanation: the join multiplies rows silently.",
+                    "<b>Let them hit the trap.</b> Sections D and H work best when the student first writes the naive <code>JOIN</code>, sees the inflated sum and only then looks for the grain.",
+                    "<b>Aliases are part of the answer.</b> When the check reports wrong columns, the expected names are shown; ask the student to read them instead of adding <code>SELECT *</code>.",
+                    "<b>Section I is for discussion, not for the form.</b> The results are in the tips below; ask the student to explain them in one sentence for a manager.",
+                    "<b>Answers to the “why” questions.</b> 6.15: the numbers match because each order matches exactly one customer, so the join does not multiply orders. 6.16: 14 versus 21, because Alice's id is counted once per order. 6.18: Alice has 3 orders but 4 item rows — order 101 contains two items.",
+                    "<b>6.27 returns all 8 employees.</b> A LEFT JOIN from the whole <code>employees</code> table keeps people who manage nobody, with 0. To list only real managers, use an inner join (or <code>WHERE subordinates &gt; 0</code>).",
+                    "<b>6.35 is not “customers without orders”.</b> Ethan has orders, but all of them are 100 or less, so he stays in the result together with Bob, Diana and Fiona.",
+                ],
+                "ru": [
+                    "<b>Начни с ключей.</b> Перед секцией A спроси, какой столбец отличает строку в <code>customers</code> и какой столбец в <code>orders</code> на него ссылается. Весь урок — это «совпадение ключа с ключом».",
+                    "<b>Предсказывай число строк.</b> Перед каждым запуском спрашивай: «сколько строк вернётся?». Ошибка в секциях B или D учит лучше объяснения: соединение размножает строки незаметно.",
+                    "<b>Дай поймать ловушку.</b> Секции D и H работают лучше, когда ученик сначала пишет наивный <code>JOIN</code>, видит завышенную сумму и только потом ищет зерно.",
+                    "<b>Псевдонимы — часть ответа.</b> Если проверка ругается на столбцы, она показывает ожидаемые имена; попроси прочитать их, а не писать <code>SELECT *</code>.",
+                    "<b>Секция I — для обсуждения, не для формы.</b> Ответы ниже; попроси ученика объяснить их одним предложением для менеджера.",
+                    "<b>Ответы на вопросы «почему».</b> 6.15: числа совпадают, потому что каждый заказ находит ровно одного клиента и соединение не размножает заказы. 6.16: 14 против 21, потому что id Alice считается по разу на заказ. 6.18: у Alice 3 заказа, но 4 строки позиций — в заказе 101 две позиции.",
+                    "<b>6.27 возвращает всех 8 сотрудников.</b> LEFT JOIN от всей таблицы <code>employees</code> сохраняет и тех, у кого нет подчинённых, с 0. Чтобы вывести только настоящих менеджеров, нужно внутреннее соединение (или <code>WHERE subordinates &gt; 0</code>).",
+                    "<b>6.35 — это не «клиенты без заказов».</b> У Ethan заказы есть, но все не дороже 100, поэтому он остаётся в результате вместе с Bob, Diana и Fiona.",
+                ],
+            },
+            "tables": ["customers", "orders", "products", "order_items", "employees"],
+            "seed": """CREATE TABLE customers (
+    customer_id  INTEGER PRIMARY KEY,
+    name         VARCHAR(50),
+    city         VARCHAR(50),
+    signup_date  DATE
+);
+INSERT INTO customers VALUES
+(1, 'Alice',   'London', '2023-01-10'),
+(2, 'Bob',     'Paris',  '2023-02-15'),
+(3, 'Charlie', 'Berlin', '2023-03-20'),
+(4, 'Diana',   'London', '2023-04-05'),
+(5, 'Ethan',   'Madrid', '2023-05-12'),
+(6, 'Fiona',   'Paris',  '2023-06-18');
+
+CREATE TABLE orders (
+    order_id     INTEGER PRIMARY KEY,
+    customer_id  INTEGER REFERENCES customers(customer_id),
+    order_date   DATE,
+    amount       DECIMAL(10,2)
+);
+INSERT INTO orders VALUES
+(101, 1, '2024-01-05',  50.00),
+(102, 1, '2024-01-15', 120.00),
+(103, 1, '2024-02-01',  80.00),
+(104, 3, '2024-01-10', 200.00),
+(105, 3, '2024-02-20', 150.00),
+(106, 5, '2024-01-20',  90.00);
+
+CREATE TABLE products (
+    product_id    INTEGER PRIMARY KEY,
+    product_name  VARCHAR(50),
+    category      VARCHAR(30),
+    price         DECIMAL(10,2)
+);
+INSERT INTO products VALUES
+(1, 'Laptop Pro',     'Electronics', 1200.00),
+(2, 'Wireless Mouse', 'Electronics',   25.50),
+(3, 'Office Chair',   'Furniture',    180.00),
+(4, 'Notebook',       'Stationery',     3.20),
+(5, 'Monitor 27"',    'Electronics',  350.00),
+(6, 'Desk Lamp',      'Furniture',     45.00);
+
+CREATE TABLE order_items (
+    item_id     INTEGER PRIMARY KEY,
+    order_id    INTEGER REFERENCES orders(order_id),
+    product_id  INTEGER REFERENCES products(product_id),
+    quantity    INTEGER
+);
+INSERT INTO order_items VALUES
+(1, 101, 2, 2),
+(2, 101, 4, 5),
+(3, 102, 5, 1),
+(4, 103, 3, 1),
+(5, 104, 1, 1),
+(6, 104, 2, 3),
+(7, 105, 5, 2),
+(8, 106, 4, 10);
+
+CREATE TABLE employees (
+    emp_id      INTEGER PRIMARY KEY,
+    first_name  VARCHAR(50),
+    last_name   VARCHAR(50),
+    department  VARCHAR(30),
+    salary      INTEGER,
+    hire_year   INTEGER,
+    city        VARCHAR(50),
+    bonus       INTEGER,
+    manager_id  INTEGER REFERENCES employees(emp_id)
+);
+INSERT INTO employees VALUES
+(1, 'Ivan',    'Petrov',  'IT',    90000, 2015, 'Moscow', NULL, NULL),
+(4, 'George',  'Miller',  'HR',    55000, 2016, 'Moscow', NULL, NULL),
+(7, 'Hannah',  'Moore',   'Sales', 62000, 2014, 'Berlin', NULL, NULL),
+(2, 'Alice',   'Smith',   'IT',    60000, 2018, 'London', 5000, 1),
+(3, 'Charlie', 'Brown',   'IT',    75000, 2017, 'Berlin', NULL, 1),
+(5, 'Bob',     'Davis',   'HR',    60000, 2019, 'London', 3000, 4),
+(6, 'Julia',   'Wilson',  'HR',    41000, 2020, 'Paris',  NULL, 4),
+(8, 'Diana',   'Clark',   'Sales', 52000, 2021, 'Madrid', 2000, 7);""",
+            "tasks": [
+                # Section A
+                {"id": "6.1",
+                 "section": {"en": "A · INNER JOIN", "ru": "A · INNER JOIN"},
+                 "intro": {"en": "<p><code>JOIN</code> without a type is <code>INNER JOIN</code>: it returns only pairs that match in both tables. Write the tables with short aliases and match the keys in <code>ON</code>.</p>\n<p><b>Example:</b> an order and the name of its customer.</p>",
+                           "ru": "<p><code>JOIN</code> без уточнения — это <code>INNER JOIN</code>: он возвращает только пары, которые совпали в обеих таблицах. Пиши таблицы с короткими псевдонимами и сопоставляй ключи в <code>ON</code>.</p>\n<p><b>Пример:</b> заказ и имя его клиента.</p>"},
+                 "example": "SELECT o.order_id, c.name\nFROM orders o\nJOIN customers c ON c.customer_id = o.customer_id;",
+                 "text": {"en": "For every order show <code>order_id</code>, the customer's <code>name</code> and <code>amount</code>.", "ru": "Для каждого заказа выведи <code>order_id</code>, имя клиента <code>name</code> и <code>amount</code>."},
+                 "answer": "SELECT o.order_id, c.name, o.amount FROM orders o JOIN customers c ON c.customer_id = o.customer_id;"},
+                {"id": "6.2",
+                 "text": {"en": "For every order show <code>order_id</code>, <code>order_date</code>, the customer's <code>name</code> and <code>city</code>, sorted by <code>order_id</code>.", "ru": "Для каждого заказа выведи <code>order_id</code>, <code>order_date</code>, имя клиента <code>name</code> и <code>city</code>, отсортировав по <code>order_id</code>."},
+                 "answer": "SELECT o.order_id, o.order_date, c.name, c.city FROM orders o JOIN customers c ON c.customer_id = o.customer_id ORDER BY o.order_id;"},
+                {"id": "6.3",
+                 "text": {"en": "For every order item show <code>item_id</code>, <code>product_name</code> and <code>category</code>, sorted by <code>item_id</code>.", "ru": "Для каждой позиции заказа выведи <code>item_id</code>, <code>product_name</code> и <code>category</code>, отсортировав по <code>item_id</code>."},
+                 "answer": "SELECT oi.item_id, p.product_name, p.category FROM order_items oi JOIN products p ON p.product_id = oi.product_id ORDER BY oi.item_id;"},
+                {"id": "6.4",
+                 "text": {"en": "Show <code>order_id</code>, <code>product_name</code> and <code>quantity</code> for items with <code>quantity &gt; 1</code>, sorted by <code>order_id</code> and then <code>product_name</code>.", "ru": "Выведи <code>order_id</code>, <code>product_name</code> и <code>quantity</code> для позиций с <code>quantity &gt; 1</code>, отсортировав по <code>order_id</code>, затем по <code>product_name</code>."},
+                 "answer": "SELECT oi.order_id, p.product_name, oi.quantity FROM order_items oi JOIN products p ON p.product_id = oi.product_id WHERE oi.quantity > 1 ORDER BY oi.order_id, p.product_name;"},
+                {"id": "6.5",
+                 "text": {"en": "Show <code>name</code> and <code>order_id</code> for orders from London. Diana is from London too — watch what the inner join does with her.", "ru": "Выведи <code>name</code> и <code>order_id</code> для заказов из Лондона. Diana тоже из Лондона — посмотри, что внутреннее соединение делает с ней."},
+                 "answer": "SELECT c.name, o.order_id FROM customers c JOIN orders o ON o.customer_id = c.customer_id WHERE c.city = 'London' ORDER BY c.name, o.order_id;"},
+
+                # Section B
+                {"id": "6.6",
+                 "section": {"en": "B · LEFT JOIN", "ru": "B · LEFT JOIN"},
+                 "intro": {"en": "<p><code>LEFT JOIN</code> keeps <b>every</b> row of the left table. Where the right table has no match, its columns are <code>NULL</code>. This is how “all customers, even without orders” is written.</p>\n<p><b>Example:</b> every customer and their orders, if any.</p>",
+                           "ru": "<p><code>LEFT JOIN</code> сохраняет <b>все</b> строки левой таблицы. Где справа нет совпадения, её столбцы — <code>NULL</code>. Так и пишут «все клиенты, даже без заказов».</p>\n<p><b>Пример:</b> каждый клиент и его заказы, если они есть.</p>"},
+                 "example": "SELECT c.name, o.order_id\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id;",
+                 "text": {"en": "Show every customer and their <code>order_id</code>, including customers without orders. Sort by <code>name</code> and then <code>order_id</code>.", "ru": "Выведи каждого клиента и его <code>order_id</code>, включая клиентов без заказов. Отсортируй по <code>name</code>, затем по <code>order_id</code>."},
+                 "answer": "SELECT c.name, o.order_id FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id ORDER BY c.name, o.order_id;"},
+                {"id": "6.7",
+                 "text": {"en": "Show the <code>name</code> of every customer who has no orders, sorted by name.", "ru": "Выведи <code>name</code> клиентов, у которых нет заказов, отсортировав по имени."},
+                 "answer": "SELECT c.name FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL ORDER BY c.name;"},
+                {"id": "6.8",
+                 "text": {"en": "For every customer show the sum of their orders as <code>total</code>; for customers without orders the sum is NULL. Sort by <code>name</code>.", "ru": "Для каждого клиента выведи сумму его заказов как <code>total</code>; у клиентов без заказов сумма — NULL. Отсортируй по <code>name</code>."},
+                 "answer": "SELECT c.name, SUM(o.amount) AS total FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.9",
+                 "text": {"en": "Show every product and the <code>order_id</code> where it was bought; a product never ordered stays with NULL. Sort by <code>product_name</code> and then <code>order_id</code>.", "ru": "Выведи каждый товар и <code>order_id</code>, в котором его купили; товар, который ни разу не заказывали, остаётся с NULL. Отсортируй по <code>product_name</code>, затем по <code>order_id</code>."},
+                 "answer": "SELECT p.product_name, oi.order_id FROM products p LEFT JOIN order_items oi ON oi.product_id = p.product_id ORDER BY p.product_name, oi.order_id;"},
+                {"id": "6.10",
+                 "text": {"en": "How many customers made no orders? One column <code>customers_without_orders</code>.", "ru": "Сколько клиентов не сделали ни одного заказа? Один столбец <code>customers_without_orders</code>."},
+                 "answer": "SELECT COUNT(*) AS customers_without_orders FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL;"},
+
+                # Section C
+                {"id": "6.11",
+                 "section": {"en": "C · RIGHT JOIN and FULL OUTER JOIN", "ru": "C · RIGHT JOIN и FULL OUTER JOIN"},
+                 "intro": {"en": "<p><code>RIGHT JOIN</code> is a LEFT JOIN with the tables swapped. <code>FULL OUTER JOIN</code> keeps rows from both sides, even when neither has a pair. PostgreSQL supports both.</p>",
+                           "ru": "<p><code>RIGHT JOIN</code> — это LEFT JOIN с переставленными таблицами. <code>FULL OUTER JOIN</code> сохраняет строки с обеих сторон, даже когда пары нет ни там, ни там. PostgreSQL поддерживает оба.</p>"},
+                 "text": {"en": "Rewrite task 6.6 with <code>RIGHT JOIN</code>: same columns <code>name</code> and <code>order_id</code>, same order.", "ru": "Перепиши задание 6.6 через <code>RIGHT JOIN</code>: те же столбцы <code>name</code> и <code>order_id</code>, тот же порядок."},
+                 "answer": "SELECT c.name, o.order_id FROM orders o RIGHT JOIN customers c ON c.customer_id = o.customer_id ORDER BY c.name, o.order_id;"},
+                {"id": "6.12",
+                 "text": {"en": "Join customers and orders with <code>FULL OUTER JOIN</code>: <code>name</code> and <code>order_id</code>, sorted by <code>name</code> and then <code>order_id</code>. Are there orders without a customer?", "ru": "Соедини клиентов и заказы через <code>FULL OUTER JOIN</code>: <code>name</code> и <code>order_id</code>, отсортировав по <code>name</code>, затем по <code>order_id</code>. Есть ли заказы без клиента?"},
+                 "answer": "SELECT c.name, o.order_id FROM customers c FULL OUTER JOIN orders o ON o.customer_id = c.customer_id ORDER BY c.name, o.order_id;"},
+
+                # Section D
+                {"id": "6.13",
+                 "section": {"en": "D · JOIN and aggregates: rows multiply", "ru": "D · JOIN и агрегаты: строки размножаются"},
+                 "intro": {"en": "<p>After a join, an aggregate sees every row of the join, not every row of one table. Check what one row of the result means before summing anything.</p>\n<p><b>Example:</b> the number of orders per customer; <code>COUNT(o.order_id)</code> gives 0 for a customer without orders, <code>COUNT(*)</code> would give 1.</p>",
+                           "ru": "<p>После соединения агрегат видит каждую строку результата соединения, а не каждой таблицы. Прежде чем что-то суммировать, проверь, что такое одна строка результата.</p>\n<p><b>Пример:</b> число заказов у клиента; <code>COUNT(o.order_id)</code> даёт 0 клиенту без заказов, а <code>COUNT(*)</code> дал бы 1.</p>"},
+                 "example": "SELECT c.name, COUNT(o.order_id) AS order_count\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id\nGROUP BY c.name;",
+                 "text": {"en": "For every customer show the number of orders as <code>order_count</code>, including 0. Sort by <code>name</code>.", "ru": "Для каждого клиента выведи число заказов как <code>order_count</code>, включая 0. Отсортируй по <code>name</code>."},
+                 "answer": "SELECT c.name, COUNT(o.order_id) AS order_count FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.14",
+                 "text": {"en": "For every customer show the sum of their orders as <code>total</code>, with <b>0</b> (not NULL) when there are no orders. Sort by <code>name</code>.", "ru": "Для каждого клиента выведи сумму его заказов как <code>total</code>, с <b>0</b> (не NULL), если заказов нет. Отсортируй по <code>name</code>."},
+                 "answer": "SELECT c.name, COALESCE(SUM(o.amount), 0) AS total FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.15",
+                 "text": {"en": "Count the orders and sum their amounts <b>after joining</b> customers to orders: columns <code>cnt</code> and <code>total</code>. Compare with <code>SELECT COUNT(*), SUM(amount) FROM orders</code>. Why do they match?", "ru": "Посчитай число заказов и сумму их <code>amount</code> <b>после соединения</b> клиентов с заказами: столбцы <code>cnt</code> и <code>total</code>. Сравни с <code>SELECT COUNT(*), SUM(amount) FROM orders</code>. Почему они совпадают?"},
+                 "answer": "SELECT COUNT(*) AS cnt, SUM(o.amount) AS total FROM customers c JOIN orders o ON o.customer_id = c.customer_id;"},
+                {"id": "6.16",
+                 "text": {"en": "Sum <code>c.customer_id</code> over the join of customers to orders as <code>sum_via_join</code>. Compare with <code>SELECT SUM(customer_id) FROM customers</code>. Why are the numbers different?", "ru": "Просуммируй <code>c.customer_id</code> по соединению клиентов с заказами как <code>sum_via_join</code>. Сравни с <code>SELECT SUM(customer_id) FROM customers</code>. Почему числа разные?"},
+                 "answer": "SELECT SUM(c.customer_id) AS sum_via_join FROM customers c JOIN orders o ON o.customer_id = c.customer_id;"},
+                {"id": "6.17",
+                 "text": {"en": "For every category show the total quantity ordered as <code>total_qty</code>, sorted by <code>category</code>.", "ru": "Для каждой категории выведи общее заказанное количество как <code>total_qty</code>, отсортировав по <code>category</code>."},
+                 "answer": "SELECT p.category, SUM(oi.quantity) AS total_qty FROM order_items oi JOIN products p ON p.product_id = oi.product_id GROUP BY p.category ORDER BY p.category;"},
+                {"id": "6.18",
+                 "text": {"en": "For every customer show the number of different orders as <code>orders</code> and the number of item rows as <code>items</code>, sorted by <code>name</code>. Why do Alice's numbers differ?", "ru": "Для каждого клиента выведи число разных заказов как <code>orders</code> и число строк позиций как <code>items</code>, отсортировав по <code>name</code>. Почему у Alice числа разные?"},
+                 "answer": "SELECT c.name, COUNT(DISTINCT o.order_id) AS orders, COUNT(oi.item_id) AS items FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id LEFT JOIN order_items oi ON oi.order_id = o.order_id GROUP BY c.name ORDER BY c.name;"},
+
+                # Section E
+                {"id": "6.19",
+                 "section": {"en": "E · Three and four tables", "ru": "E · Три и четыре таблицы"},
+                 "intro": {"en": "<p>A chain of joins: each new <code>JOIN</code> adds one table and matches it against a table already in the query. Read the chain from left to right.</p>",
+                           "ru": "<p>Цепочка соединений: каждый новый <code>JOIN</code> добавляет одну таблицу и сопоставляет её с уже подключённой. Читай цепочку слева направо.</p>"},
+                 "text": {"en": "Show <code>order_id</code>, customer <code>name</code>, <code>product_name</code> and <code>quantity</code> for every item, using all four tables. Sort by <code>order_id</code> and then <code>product_name</code>.", "ru": "Выведи <code>order_id</code>, имя клиента <code>name</code>, <code>product_name</code> и <code>quantity</code> для каждой позиции, используя все четыре таблицы. Отсортируй по <code>order_id</code>, затем по <code>product_name</code>."},
+                 "answer": "SELECT o.order_id, c.name, p.product_name, oi.quantity FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN order_items oi ON oi.order_id = o.order_id JOIN products p ON p.product_id = oi.product_id ORDER BY o.order_id, p.product_name;"},
+                {"id": "6.20",
+                 "text": {"en": "For every customer show the money spent as <code>total_spent</code> (<code>quantity × price</code>), with 0 when there are no orders. Sort by <code>name</code>.", "ru": "Для каждого клиента выведи потраченные деньги как <code>total_spent</code> (<code>quantity × price</code>), с 0, если заказов нет. Отсортируй по <code>name</code>."},
+                 "answer": "SELECT c.name, COALESCE(SUM(oi.quantity * p.price), 0) AS total_spent FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id LEFT JOIN order_items oi ON oi.order_id = o.order_id LEFT JOIN products p ON p.product_id = oi.product_id GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.21",
+                 "text": {"en": "For every category show the revenue as <code>revenue</code>, highest first, equal categories in alphabetical order.", "ru": "Для каждой категории выведи выручку как <code>revenue</code>, начиная с самой большой, равные категории — по алфавиту."},
+                 "answer": "SELECT p.category, SUM(oi.quantity * p.price) AS revenue FROM order_items oi JOIN products p ON p.product_id = oi.product_id GROUP BY p.category ORDER BY revenue DESC, p.category;"},
+                {"id": "6.22",
+                 "text": {"en": "For every city show the number of customers as <code>customer_count</code> and the number of orders as <code>order_count</code>, sorted by <code>city</code>.", "ru": "Для каждого города выведи число клиентов как <code>customer_count</code> и число заказов как <code>order_count</code>, отсортировав по <code>city</code>."},
+                 "answer": "SELECT c.city, COUNT(DISTINCT c.customer_id) AS customer_count, COUNT(o.order_id) AS order_count FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.city ORDER BY c.city;"},
+                {"id": "6.23",
+                 "text": {"en": "Show customer <code>name</code> and the <code>product_name</code> of every product they bought, one product per row. Sort by <code>name</code> and then <code>product_name</code>.", "ru": "Выведи имя клиента <code>name</code> и <code>product_name</code> каждого купленного им товара, по одному товару на строку. Отсортируй по <code>name</code>, затем по <code>product_name</code>."},
+                 "answer": "SELECT c.name, p.product_name FROM customers c JOIN orders o ON o.customer_id = c.customer_id JOIN order_items oi ON oi.order_id = o.order_id JOIN products p ON p.product_id = oi.product_id ORDER BY c.name, p.product_name;"},
+
+                # Section F
+                {"id": "6.24",
+                 "section": {"en": "F · SELF JOIN", "ru": "F · SELF JOIN"},
+                 "intro": {"en": "<p>A self join is one table joined to itself. One copy is the employee, the other is the manager: match <code>manager.emp_id</code> with <code>employee.manager_id</code>. Two aliases are required.</p>\n<p><b>Example:</b> every employee and their manager.</p>",
+                           "ru": "<p>Self join — это таблица, соединённая сама с собой. Одна копия — сотрудник, другая — менеджер: сопоставь <code>manager.emp_id</code> с <code>employee.manager_id</code>. Два псевдонима обязательны.</p>\n<p><b>Пример:</b> каждый сотрудник и его менеджер.</p>"},
+                 "example": "SELECT e.first_name AS employee, m.first_name AS manager\nFROM employees e\nLEFT JOIN employees m ON m.emp_id = e.manager_id;",
+                 "text": {"en": "For every employee show their <code>first_name</code> as <code>employee</code> and the manager's as <code>manager</code>; top managers have NULL. Sort by <code>employee</code>.", "ru": "Для каждого сотрудника выведи его <code>first_name</code> как <code>employee</code>, а менеджера — как <code>manager</code>; у топ-менеджеров NULL. Отсортируй по <code>employee</code>."},
+                 "answer": "SELECT e.first_name AS employee, m.first_name AS manager FROM employees e LEFT JOIN employees m ON m.emp_id = e.manager_id ORDER BY employee;"},
+                {"id": "6.25",
+                 "text": {"en": "Show the <code>first_name</code> of employees without a manager, sorted by name.", "ru": "Выведи <code>first_name</code> сотрудников без менеджера, отсортировав по имени."},
+                 "answer": "SELECT first_name FROM employees WHERE manager_id IS NULL ORDER BY first_name;"},
+                {"id": "6.26",
+                 "text": {"en": "Show pairs where the employee earns more than their manager: <code>employee</code>, <code>emp_salary</code>, <code>manager</code>, <code>mgr_salary</code>.", "ru": "Выведи пары, где сотрудник получает больше менеджера: <code>employee</code>, <code>emp_salary</code>, <code>manager</code>, <code>mgr_salary</code>."},
+                 "answer": "SELECT e.first_name AS employee, e.salary AS emp_salary, m.first_name AS manager, m.salary AS mgr_salary FROM employees e JOIN employees m ON m.emp_id = e.manager_id WHERE e.salary > m.salary;"},
+                {"id": "6.27",
+                 "text": {"en": "For every employee show their name as <code>employee</code> and the number of their subordinates as <code>subordinates</code>, including 0. Sort by <code>employee</code>.", "ru": "Для каждого сотрудника выведи его имя как <code>employee</code> и число подчинённых как <code>subordinates</code>, включая 0. Отсортируй по <code>employee</code>."},
+                 "answer": "SELECT m.first_name AS employee, COUNT(e.emp_id) AS subordinates FROM employees m LEFT JOIN employees e ON e.manager_id = m.emp_id GROUP BY m.first_name ORDER BY employee;"},
+
+                # Section G
+                {"id": "6.28",
+                 "section": {"en": "G · ON and WHERE in a LEFT JOIN", "ru": "G · ON и WHERE в LEFT JOIN"},
+                 "intro": {"en": "<p>A condition on the right table in <code>ON</code> keeps every left row; the same condition in <code>WHERE</code> throws away the rows with NULL and turns the join into an inner one.</p>\n<p><b>Example:</b> every customer and only their orders above 100.</p>",
+                           "ru": "<p>Условие на правую таблицу в <code>ON</code> сохраняет все левые строки; то же условие в <code>WHERE</code> выбрасывает строки с NULL и превращает соединение во внутреннее.</p>\n<p><b>Пример:</b> каждый клиент и только его заказы дороже 100.</p>"},
+                 "example": "SELECT c.name, o.order_id\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id AND o.amount > 100;",
+                 "text": {"en": "Show every customer and their orders from January 2024 (<code>order_date</code> from <code>2024-01-01</code> to <code>2024-01-31</code>); customers without such orders stay with NULL. Columns <code>name</code>, <code>order_id</code>, <code>order_date</code>, sorted by <code>name</code> and then <code>order_id</code>.", "ru": "Выведи каждого клиента и его заказы за январь 2024 (<code>order_date</code> с <code>2024-01-01</code> по <code>2024-01-31</code>); клиенты без таких заказов остаются с NULL. Столбцы <code>name</code>, <code>order_id</code>, <code>order_date</code>, отсортированные по <code>name</code>, затем по <code>order_id</code>."},
+                 "answer": "SELECT c.name, o.order_id, o.order_date FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id AND o.order_date >= '2024-01-01' AND o.order_date < '2024-02-01' ORDER BY c.name, o.order_id;"},
+                {"id": "6.29",
+                 "text": {"en": "Show every customer and their orders with <code>amount &gt; 100</code>; keep every customer. Columns <code>name</code>, <code>order_id</code>, <code>amount</code>, sorted by <code>name</code> and then <code>order_id</code>.", "ru": "Выведи каждого клиента и его заказы с <code>amount &gt; 100</code>; сохрани всех клиентов. Столбцы <code>name</code>, <code>order_id</code>, <code>amount</code>, отсортированные по <code>name</code>, затем по <code>order_id</code>."},
+                 "answer": "SELECT c.name, o.order_id, o.amount FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id AND o.amount > 100 ORDER BY c.name, o.order_id;"},
+                {"id": "6.30",
+                 "text": {"en": "For every customer show the number of January 2024 orders as <code>january_orders</code>, including 0. Sort by <code>name</code>.", "ru": "Для каждого клиента выведи число заказов за январь 2024 как <code>january_orders</code>, включая 0. Отсортируй по <code>name</code>."},
+                 "answer": "SELECT c.name, COUNT(o.order_id) AS january_orders FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id AND o.order_date >= '2024-01-01' AND o.order_date < '2024-02-01' GROUP BY c.name ORDER BY c.name;"},
+
+                # Section H
+                {"id": "6.31",
+                 "section": {"en": "H · Find the mistake", "ru": "H · Найди ошибку"},
+                 "intro": {"en": "<p>A colleague (or an AI) wrote a query. Some of them fail, some work but answer a different question. Read what the manager asked, find the mistake and write the correct query.</p>",
+                           "ru": "<p>Коллега (или ИИ) написал запрос. Одни падают, другие работают, но отвечают на другой вопрос. Прочитай, что просил менеджер, найди ошибку и напиши правильный запрос.</p>"},
+                 "extra": True,
+                 "text": {"en": "The manager asked for the number of orders of each customer, including customers with none. A colleague wrote <code>SELECT c.name, COUNT(*) AS order_count FROM customers c JOIN orders o ON c.customer_id = o.customer_id GROUP BY c.name;</code>. Write the correct query: <code>name</code> and <code>order_count</code>, sorted by name.", "ru": "Менеджер попросил число заказов у каждого клиента, включая клиентов без заказов. Коллега написал <code>SELECT c.name, COUNT(*) AS order_count FROM customers c JOIN orders o ON c.customer_id = o.customer_id GROUP BY c.name;</code>. Напиши правильный запрос: <code>name</code> и <code>order_count</code>, отсортированные по имени."},
+                 "answer": "SELECT c.name, COUNT(o.order_id) AS order_count FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.32",
+                 "extra": True,
+                 "text": {"en": "The manager asked for every customer with the sum of their orders above 50, including customers with none. A colleague wrote <code>SELECT c.name, COALESCE(SUM(o.amount), 0) AS total FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.amount &gt; 50 GROUP BY c.name;</code>; customers without such orders disappear. Write the correct query: <code>name</code> and <code>total</code>, sorted by name.", "ru": "Менеджер попросил каждого клиента с суммой его заказов дороже 50, включая клиентов без таких заказов. Коллега написал <code>SELECT c.name, COALESCE(SUM(o.amount), 0) AS total FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.amount &gt; 50 GROUP BY c.name;</code>; клиенты без таких заказов исчезают. Напиши правильный запрос: <code>name</code> и <code>total</code>, отсортированные по имени."},
+                 "answer": "SELECT c.name, COALESCE(SUM(o.amount), 0) AS total FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id AND o.amount > 50 GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.33",
+                 "extra": True,
+                 "text": {"en": "The manager asked for the sum of each customer's orders. A colleague wrote <code>SELECT c.name, SUM(o.amount) AS total_spent FROM customers c JOIN orders o ON o.customer_id = c.customer_id JOIN order_items oi ON oi.order_id = o.order_id GROUP BY c.name;</code>, and Alice's total is too big. Write a query with the correct <code>total_spent</code> per customer, sorted by name.", "ru": "Менеджер попросил сумму заказов каждого клиента. Коллега написал <code>SELECT c.name, SUM(o.amount) AS total_spent FROM customers c JOIN orders o ON o.customer_id = c.customer_id JOIN order_items oi ON oi.order_id = o.order_id GROUP BY c.name;</code>, и у Alice сумма слишком большая. Напиши запрос с правильным <code>total_spent</code> для каждого клиента, отсортированный по имени."},
+                 "answer": "SELECT c.name, SUM(o.amount) AS total_spent FROM customers c JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.name ORDER BY c.name;"},
+                {"id": "6.34",
+                 "extra": True,
+                 "text": {"en": "This query works and returns the right rows, but it uses the old join syntax through <code>WHERE</code>: <code>SELECT o.order_id, p.product_name FROM orders o, order_items oi, products p WHERE o.order_id = oi.order_id AND oi.product_id = p.product_id;</code>. Rewrite it with <code>JOIN</code>: <code>order_id</code> and <code>product_name</code>, sorted by <code>order_id</code> and then <code>product_name</code>.", "ru": "Этот запрос работает и возвращает правильные строки, но использует старый синтаксис соединения через <code>WHERE</code>: <code>SELECT o.order_id, p.product_name FROM orders o, order_items oi, products p WHERE o.order_id = oi.order_id AND oi.product_id = p.product_id;</code>. Перепиши его через <code>JOIN</code>: <code>order_id</code> и <code>product_name</code>, отсортированные по <code>order_id</code>, затем по <code>product_name</code>."},
+                 "answer": "SELECT o.order_id, p.product_name FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN products p ON p.product_id = oi.product_id ORDER BY o.order_id, p.product_name;"},
+                {"id": "6.35",
+                 "extra": True,
+                 "text": {"en": "Write a query for “customers with no order above 100”: customers with no orders count too, as do customers whose orders are all 100 or less. One column <code>name</code>, sorted by name. Hint: put the condition in <code>ON</code> and keep only the rows without a match.", "ru": "Напиши запрос для «клиентов, у которых нет ни одного заказа дороже 100»: клиенты без заказов тоже подходят, как и клиенты, у которых все заказы не дороже 100. Один столбец <code>name</code>, отсортированный по имени. Подсказка: условие — в <code>ON</code>, оставь только строки без пары."},
+                 "answer": "SELECT c.name FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id AND o.amount > 100 WHERE o.order_id IS NULL ORDER BY c.name;"},
+            ],
         },
         {
             "id": 7,
