@@ -22,6 +22,7 @@ Moved from SQLite (sql.js) to PGlite on 2026-11-05 (commit `90bfb90`), because t
 ## Frontend conventions (`static/index.html`)
 
 - **`serial()`** gives every database action a turn, which keeps databases identical across a collaboration room. Wrap entry points (buttons, shared events) in it. A step already in its turn calls the next step directly and awaits it; going through `serial()` from inside a turn deadlocks.
+- **`static/textsel.js`** shares selected text (theory on `/lessons`, the task statement in `#note`). A selection is a list of DOM paths from the page's root plus text offsets, painted in an overlay; the server stores the latest one per user and relays it. It is separate from the Yjs editor cursors in `#sql`. Pages with a new root element must pass it to `createSelectionSharing` and filter by the page descriptor (lesson, task, language).
 - **`tableData`** is a copy of all tables, refreshed after each query, so drawing stays synchronous. Read it through `tables()`, `tableInfo()`, `tableOf()`.
 - Boolean values in generated SQL use `sqlBool`: a bare `NULL` has no type in PostgreSQL.
 
@@ -35,6 +36,8 @@ Moved from SQLite (sql.js) to PGlite on 2026-11-05 (commit `90bfb90`), because t
 ## Verifying a change
 
 The repo has no automated tests. `make check` checks structure and that results are fresh; `make results` runs all SQL. To exercise the real path, run each task's answer in the browser through `db.run` and POST it to `/api/check`, with answers from `/api/answers/<id>` after a teacher login. All 285 tasks passed this way on 2026-11-05, lessons 4 (aggregates, 30 tasks) and 5 (GROUP BY, 38 tasks) on 2026-11-11, and lesson 6 (JOIN, 35 tasks) on 2026-11-15. `db.run` returns a list of results; send the last one's `columns` and `rows`. Clear `sqlt-*` keys from `localStorage` afterwards.
+
+Text selection sharing (`static/textsel.js`) was checked on 2026-11-15 in two tabs with the same `?room=`: the highlight and its name tag appear, clearing the selection hides it, another lesson/language hides it, a renamed user updates the tag, scrolling and a resize keep the boxes on their words, and a late joiner receives the stored selection.
 
 ## Open as of 2026-11-05
 

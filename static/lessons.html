@@ -360,8 +360,11 @@ refreshTeacher();
 <script type="module">
 /* ================= collaboration on the Lessons page =================
    Shares with everyone in the room: page navigation (Solve, Trainer, Lessons
-   links), the lesson picked in the roadmap, scrolling, the language and mouse
-   pointers. The room is the same one the trainer uses (?room=…). */
+   links), the lesson picked in the roadmap, scrolling, the language, mouse
+   pointers and selected theory/task text. The room is the same one the trainer
+   uses (?room=…). */
+import {createSelectionSharing} from './static/textsel.js';
+
 const COLORS=['#e5484d','#0b84f3','#d6409f','#e8590c','#8e4ec6','#0f9d8a','#a16207','#3e63dd'];
 if(/^https?:$/.test(location.protocol)) start();
 
@@ -380,11 +383,18 @@ function start(){
   const live=()=>ws&&ws.readyState===1&&state==='live';
   const send=m=>{ if(live()) ws.send(JSON.stringify({cid,...m})) };
 
+  /* selected theory/task text is anchored to the lesson article */
+  const sharing=createSelectionSharing({
+    root:$('lesson'),
+    page:()=>({lesson:currentId(),lang}),
+    send:m=>send({...m,name:me.name,color:me.color}),
+  });
+
   const bar=$('collab'); bar.hidden=false;
   const nameInput=$('collab-name'); nameInput.value=me.name;
-  nameInput.addEventListener('input',()=>{me.name=nameInput.value.trim()||me.name;try{sessionStorage.setItem('sqlt-name',me.name)}catch(e){};renderPresence();sendPresence()});
+  nameInput.addEventListener('input',()=>{me.name=nameInput.value.trim()||me.name;try{sessionStorage.setItem('sqlt-name',me.name)}catch(e){};renderPresence();sendPresence();sharing.sync()});
   $('collab-copy').onclick=copyLink;
-  const origApply=window.applyLang; window.applyLang=function(){origApply();renderPresence()};
+  const origApply=window.applyLang; window.applyLang=function(){origApply();renderPresence();sharing.draw()};
 
   /* ---- navigation: links take everyone along ---- */
   function goTo(url,announce){
@@ -485,10 +495,11 @@ function start(){
     ws.onmessage=ev=>{
       if(typeof ev.data!=='string') return;
       const m=JSON.parse(ev.data);
-      if(m.type==='synced'){ state='live'; renderPresence(); sendPresence(); return; }
+      if(m.type==='synced'){ state='live'; renderPresence(); sendPresence(); sharing.sync(); return; }
       if(m.cid===cid) return;
       if(m.type==='presence'){ peers.set(m.cid,m); renderPresence(); }
-      else if(m.type==='leave'){ peers.delete(m.cid); dropPointer(m.cid); renderPresence(); }
+      else if(m.type==='selection'){ sharing.receive(m); }
+      else if(m.type==='leave'){ peers.delete(m.cid); sharing.remove(m.cid); dropPointer(m.cid); renderPresence(); }
       else if(m.type==='pointer'){ showPointer(m); }
       else if(m.type==='page'){
         if(m.kind==='go') goTo(m.url,false);
@@ -497,7 +508,7 @@ function start(){
         else if(m.kind==='lang'&&m.lang!==lang&&T[m.lang]){ lang=m.lang; try{localStorage.setItem('sqlt-lang',lang)}catch(e){}; applyLang(); }
       }
     };
-    ws.onclose=()=>{peers.clear();pointers.forEach((_,k)=>dropPointer(k));state='offline';renderPresence();setTimeout(connect,2000)};
+    ws.onclose=()=>{peers.clear();sharing.clear();pointers.forEach((_,k)=>dropPointer(k));state='offline';renderPresence();setTimeout(connect,2000)};
   }
   connect();
 }

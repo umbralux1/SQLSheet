@@ -1395,6 +1395,7 @@ serial(async()=>{
 <script type="module">
 /* ================= real-time collaboration ================= */
 import * as Y from 'https://esm.sh/yjs@13.6.20';
+import {createSelectionSharing} from './static/textsel.js';
 
 const COLORS=['#e5484d','#0b84f3','#d6409f','#e8590c','#8e4ec6','#0f9d8a','#a16207','#3e63dd'];
 const bar=document.getElementById('collab');
@@ -1420,15 +1421,23 @@ function start(){
   let ws=null, state='connecting', synced=false, applyingRemote=false, epoch=null, lastSeq=0;
   const live=()=>synced&&ws&&ws.readyState===1;
 
+  /* selected text of the task statement is anchored to #note; the editor has
+     its own cursors and selections above */
+  const sharing=createSelectionSharing({
+    root:document.getElementById('note'),
+    page:()=>({lesson:COURSE_LESSON?COURSE_LESSON.id:'free',task:COURSE_LESSON?activeLesson:null,lang}),
+    send:m=>{ if(live()) ws.send(JSON.stringify({type:'selection',cid,name:me.name,color:me.color,...m})) },
+  });
+
   bar.hidden=!!COURSE_LESSON;   // task pages show no room bar; people are invited from the Lessons page
   const nameInput=document.getElementById('collab-name');
   nameInput.value=me.name;
-  nameInput.addEventListener('input',()=>{me.name=nameInput.value.trim()||me.name;try{sessionStorage.setItem('sqlt-name',me.name)}catch(e){};renderPresence();sendPresence()});
+  nameInput.addEventListener('input',()=>{me.name=nameInput.value.trim()||me.name;try{sessionStorage.setItem('sqlt-name',me.name)}catch(e){};renderPresence();sendPresence();sharing.sync()});
   document.getElementById('collab-copy').onclick=copyLink;
 
   /* ---------- hooks into the page ---------- */
   const orig={applyLang:window.applyLang, highlight:window.highlight, paintSel:window.paintSel};
-  window.applyLang=function(){orig.applyLang();renderPresence()};
+  window.applyLang=function(){orig.applyLang();renderPresence();sharing.draw()};
   window.highlight=function(){ if(synced&&!applyingRemote) pushLocal(); orig.highlight(); renderCarets(); sendPresence(); };
   window.paintSel=function(){ orig.paintSel(); drawRemoteSels(); sendPresence(); };
   ta.addEventListener('input',()=>{ if(synced&&!applyingRemote) pushLocal(); renderCarets(); sendPresence(); });
@@ -1688,11 +1697,13 @@ function start(){
           synced=true; state='live';
           if(!msg.log.length) emit({kind:'init',lang,semi:semiMode});   // first one here sets the room's language and mode
           ws.send(Y.encodeStateAsUpdate(doc));
-          renderPresence(); renderCarets(); sendPresence();
+          renderPresence(); renderCarets(); sendPresence(); sharing.sync(); sharing.draw();
         });
       }else if(msg.type==='event'){
         if(msg.seq<=lastSeq) return; lastSeq=msg.seq;
-        serial(()=>applyAction(msg,msg.cid===cid));
+        serial(async()=>{await applyAction(msg,msg.cid===cid);sharing.draw()});
+      }else if(msg.type==='selection'&&msg.cid!==cid){
+        sharing.receive(msg);
       }else if(msg.type==='presence'&&msg.cid!==cid){
         if(msg.v!==courseVersion) showUpdateBanner();   // the other person has a different version of the site
         const known=peers.has(msg.cid); peers.set(msg.cid,msg);
@@ -1703,10 +1714,10 @@ function start(){
       }else if(msg.type==='pointer'&&msg.cid!==cid){
         showPointer(msg);
       }else if(msg.type==='leave'){
-        peers.delete(msg.cid); dropPointer(msg.cid); renderPresence(); renderCarets(); drawRemoteSels();
+        peers.delete(msg.cid); sharing.remove(msg.cid); dropPointer(msg.cid); renderPresence(); renderCarets(); drawRemoteSels();
       }
     };
-    ws.onclose=()=>{peers.clear();pointers.forEach((_,k)=>dropPointer(k));state='offline';synced=false;renderPresence();renderCarets();drawRemoteSels();setTimeout(connect,2000)};
+    ws.onclose=()=>{peers.clear();sharing.clear();pointers.forEach((_,k)=>dropPointer(k));state='offline';synced=false;renderPresence();renderCarets();drawRemoteSels();setTimeout(connect,2000)};
   }
 
   /* wait until the SQL engine has booted so my starting text is in place */

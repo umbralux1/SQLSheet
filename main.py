@@ -319,6 +319,9 @@ async def say_hello(name: str):
 #     joiners get the current text, and forwarded to everyone else;
 #   * {"type": "presence"} - a user's name, colour, editor cursor and selected
 #     cells: the latest one per user is stored and forwarded;
+#   * {"type": "selection"} - a text selection in the theory or the task text
+#     (lesson page and trainer): the latest one per user is stored and
+#     forwarded, like presence;
 #   * {"type": "pointer"} - mouse position: forwarded only;
 #   * {"type": "page"} - shared navigation between pages (go to a URL, scroll,
 #     pick a lesson): forwarded only, so a newcomer is never redirected;
@@ -337,7 +340,8 @@ class Room:
         self.updates: list[bytes] = []
         self.log: list[dict] = []
         self.seq = 0
-        self.clients: dict[WebSocket, dict] = {}  # ws -> {"cid": str, "presence": str | None}
+        # ws -> {"cid": str, "presence": str | None, "selection": str | None}
+        self.clients: dict[WebSocket, dict] = {}
 
 
 rooms: dict[str, Room] = {}
@@ -360,14 +364,19 @@ async def broadcast(room: Room, message: bytes | str, exclude: WebSocket | None 
 async def collaborate(ws: WebSocket, room_id: str, cid: str = ""):
     await ws.accept()
     room = rooms.setdefault(room_id, Room())
-    room.clients[ws] = {"cid": cid, "presence": None}
+    room.clients[ws] = {"cid": cid, "presence": None, "selection": None}
 
-    # Catch the newcomer up: editor text, everyone's cursors, then the action log.
+    # Catch the newcomer up: editor text, everyone's cursors and text selections,
+    # then the action log.
     for update in list(room.updates):
         await ws.send_bytes(update)
     for other, info in list(room.clients.items()):
-        if other is not ws and info["presence"]:
+        if other is ws:
+            continue
+        if info["presence"]:
             await ws.send_text(info["presence"])
+        if info["selection"]:
+            await ws.send_text(info["selection"])
     await ws.send_text(json.dumps({"type": "synced", "epoch": room.epoch, "log": room.log}))
 
     try:
@@ -387,8 +396,8 @@ async def collaborate(ws: WebSocket, room_id: str, cid: str = ""):
             except ValueError:
                 continue
             kind = data.get("type")
-            if kind == "presence":
-                room.clients[ws]["presence"] = text
+            if kind in ("presence", "selection"):
+                room.clients[ws][kind] = text
                 await broadcast(room, text, exclude=ws)
             elif kind in ("pointer", "page"):
                 # mouse moves and page navigation (go to a page, scroll, ...): forwarded, never stored
