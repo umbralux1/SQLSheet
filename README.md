@@ -46,8 +46,10 @@ connections can get a server-backed engine with the same methods.
 
 ## Structure
 
-- `main.py` — FastAPI app, serves the page at `/`
+- `main.py` — FastAPI app, serves the pages, `/course.js`, `/api/*` and the collaboration socket
 - `static/index.html` — the whole trainer (HTML + CSS + JS)
+- `static/lessons.html` — the course page: theory, tables and tasks
+- `static/textsel.js` — shared text selections for collaboration rooms
 - Translations (`T`), sample data (`SEED`) and lessons (`LESSONS`) are at the top of the `<script>` in `index.html`
 
 ## Lessons
@@ -88,12 +90,15 @@ server compares it with the answer.
 Two or more people work on the same page in real time. Everything is shared:
 the query text as it is typed, text cursors and selections, mouse pointers,
 selected cells and ranges, running queries, the database itself, the open
-sheet, the current lesson, the language and the semicolon mode.
+sheet, the current lesson, the language and the semicolon mode. Selected text
+of the task statement is highlighted for everyone in the colour of the person
+who selected it.
 
 The Lessons page is shared too: the same room link works on both pages, and
 links (**Solve**, **Trainer**, **Lessons**, **All lessons**) take everyone in the
-room along. On `/lessons` scrolling, the chosen lesson, the language and mouse
-pointers are shared.
+room along. On `/lessons` scrolling, the chosen lesson, the language, mouse
+pointers and selected theory/task text are shared: a highlight appears with the
+name of whoever made it and disappears when they clear the selection.
 
 1. Start the server so other computers on your network can reach it:
    ```bash
