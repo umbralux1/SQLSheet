@@ -326,7 +326,8 @@ async def say_hello(name: str):
 #   * {"type": "page"} - shared navigation between pages (go to a URL, scroll,
 #     pick a lesson): forwarded only, so a newcomer is never redirected;
 #   * {"type": "event"} - a shared action (run a query, reset the database,
-#     switch sheet, lesson, language, semicolon mode). The server numbers it,
+#     switch sheet, lesson, language, semicolon mode, fold the section theory).
+#     The server numbers it,
 #     appends it to the room log and sends it to EVERYONE, sender included,
 #     so all browsers apply actions in the same order and keep identical
 #     databases. Newcomers replay the log.

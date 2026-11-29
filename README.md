@@ -90,9 +90,9 @@ server compares it with the answer.
 Two or more people work on the same page in real time. Everything is shared:
 the query text as it is typed, text cursors and selections, mouse pointers,
 selected cells and ranges, running queries, the database itself, the open
-sheet, the current lesson, the language and the semicolon mode. Selected text
-of the task statement is highlighted for everyone in the colour of the person
-who selected it.
+sheet, the current lesson, the language, the semicolon mode and whether the
+section theory is folded open. Selected text of the task statement is
+highlighted for everyone in the colour of the person who selected it.
 
 The Lessons page is shared too: the same room link works on both pages, and
 links (**Solve**, **Trainer**, **Lessons**, **All lessons**) take everyone in the
@@ -169,8 +169,9 @@ uvicorn main:app --reload --port 8001
 Несколько человек работают на одной странице в реальном времени. Общее всё:
 текст запроса по мере набора, курсоры и выделения в редакторе, указатели мыши,
 выделенные клетки и диапазоны, запуск запросов, сама база данных, открытый лист,
-текущий урок, язык и режим точки с запятой. Выделенный текст условия задания
-подсвечивается у всех участников цветом того, кто его выделил.
+текущий урок, язык, режим точки с запятой и раскрыта ли теория секции.
+Выделенный текст условия задания подсвечивается у всех участников цветом того,
+кто его выделил.
 
 Страница уроков тоже общая: одна ссылка на комнату работает на обеих страницах,
 а переходы («Решить», «Тренажёр», «Уроки», «Все уроки») уводят за собой всех

@@ -1421,6 +1421,31 @@ function start(){
   let ws=null, state='connecting', synced=false, applyingRemote=false, epoch=null, lastSeq=0;
   const live=()=>synced&&ws&&ws.readyState===1;
 
+  /* ---------- folded section theory: opened by anyone, open for everyone ---------- */
+  // A details element in #note is remembered by the id of the task it belongs to
+  // (the first task of the section for the theory) and its part ("intro" or
+  // "answer"), so the note can be rebuilt on a task or language change and still
+  // show what the room has opened.
+  const folds=new Map();
+  const foldKey=(id,part)=>`${id==null?'free':id}:${part}`;
+  const foldPart=d=>d.classList.contains('answer')?'answer':'intro';
+  const noteTaskId=()=>COURSE_LESSON&&COURSE_LESSON.tasks[activeLesson]?COURSE_LESSON.tasks[activeLesson].id:null;
+  // every task of a section shows the same theory, so it is opened by the task that owns the section
+  const sectionTaskId=()=>{
+    if(!COURSE_LESSON) return null;
+    for(let i=activeLesson;i>=0;i--) if(COURSE_LESSON.tasks[i].section) return COURSE_LESSON.tasks[i].id;
+    return null;
+  };
+  const foldId=part=>part==='intro'?sectionTaskId():noteTaskId();
+  function applyFolds(){
+    const note=document.getElementById('note'); if(!note) return;
+    note.querySelectorAll('details').forEach(d=>{
+      const part=foldPart(d), open=folds.get(foldKey(foldId(part),part));
+      if(open!=null) d.open=open;
+    });
+  }
+  new MutationObserver(applyFolds).observe(document.getElementById('note'),{childList:true,subtree:true});
+
   /* selected text of the task statement is anchored to #note; the editor has
      its own cursors and selections above */
   const sharing=createSelectionSharing({
@@ -1460,10 +1485,14 @@ function start(){
   }
   document.addEventListener('click',e=>{
     if(!live()) return;
-    const t=e.target.closest('.why-btn,#run,#reset,.lang button,.seg button,#tabs button,.tname,#lessons button,[data-lesson-go],#note [data-emp],#note [data-yn],#note [data-cell],#pick-check,#pick-reveal,#truth-check,#truth-reveal');
+    const t=e.target.closest('.why-btn,#run,#reset,.lang button,.seg button,#tabs button,.tname,#lessons button,[data-lesson-go],#note summary,#note [data-emp],#note [data-yn],#note [data-cell],#pick-check,#pick-reveal,#truth-check,#truth-reveal');
     if(!t) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if(t.classList.contains('why-btn')){ if(!t.disabled) emit({kind:'why'}); }
+    if(t.tagName==='SUMMARY'&&t.parentElement.tagName==='DETAILS'){
+      const d=t.parentElement, part=foldPart(d);
+      emit({kind:'fold',id:foldId(part),part,open:!d.open});
+    }
+    else if(t.classList.contains('why-btn')){ if(!t.disabled) emit({kind:'why'}); }
     else if(t.id==='run') emit({kind:'run',src:ta.value});
     else if(t.id==='reset') emit({kind:'reset'});
     else if(t.dataset.lang) emit({kind:'lang',lang:t.dataset.lang});
@@ -1497,6 +1526,10 @@ function start(){
       case 'reset': await resetDb(); renderSchema(); clearResult(); showMsg('ok',L.resetDone+' '+L.ready); return;
       case 'semi': setSemi(a.mode); return;
       case 'tab': openTab(a.id); return;
+      case 'fold':                                 // someone opened or closed the section theory
+        folds.set(foldKey(a.id,a.part),a.open);
+        applyFolds();
+        return;
       case 'lang':
         if(a.lang===lang) return;
         if(mine){ await setLang(a.lang); return; }  // the author also swaps the editor text
@@ -1688,7 +1721,7 @@ function start(){
         else if(ytext.toString()!==ta.value){applyingRemote=true;ta.value=ytext.toString();orig.highlight();applyingRemote=false}
         // shared actions
         const rebuild=msg.epoch!==epoch;            // new room or first connect: rebuild from the log
-        if(rebuild){ epoch=msg.epoch; lastSeq=0; }
+        if(rebuild){ epoch=msg.epoch; lastSeq=0; folds.clear(); }
         const missed=msg.log.filter(a=>a.seq>lastSeq);
         if(missed.length) lastSeq=missed[missed.length-1].seq;
         serial(async()=>{
