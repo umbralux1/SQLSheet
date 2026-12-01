@@ -55,29 +55,17 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)  # a random k
 SESSION_COOKIE = "sqlt_teacher"
 RESULTS = json.loads((BASE_DIR / "course_results.json").read_text(encoding="utf-8"))
 
-PROGRESS_JS = """
-/* Progress is kept per browser, as a list of solved task ids ("2.10", "2.or3", ...).
-   Older versions saved task positions (0, 1, 2, ...). Task ids were numbered from
-   those positions, so position n is task "<lesson>.<n+1>" and old progress carries over. */
+COURSE_BOOT_JS = """
 (window.COURSE.lessons || []).forEach(l => {
   if (l.seed_ref && !l.seed) l.seed = (window.COURSE.seeds || {})[l.seed_ref];
   l.preview = (window.COURSE.previews || {})[l.seed_ref || l.id];
 });
-window.COURSE_PROGRESS = {
-  key: lessonId => 'sqlt-solved-L' + lessonId,
-  get(lessonId) {
-    let raw = [];
-    try { raw = JSON.parse(localStorage.getItem(this.key(lessonId)) || '[]') } catch (e) {}
-    return raw.map(v => typeof v === 'number' ? lessonId + '.' + (v + 1) : v);
-  },
-  add(lessonId, taskId) {
-    const s = new Set(this.get(lessonId)); s.add(taskId);
-    try { localStorage.setItem(this.key(lessonId), JSON.stringify([...s])) } catch (e) {}
-  },
-  // solved tasks of a lesson: main tasks by default, extra practice with extra = true
-  count(lesson, extra) { const s = new Set(this.get(lesson.id)); return lesson.tasks.filter(t => !!t.extra === !!extra && s.has(t.id)).length }
-};
 """
+
+
+def progress_js() -> str:
+    """The progress code is a real JS file: tests import it, the server puts it into /course.js."""
+    return (STATIC_DIR / "progress.js").read_text(encoding="utf-8")
 
 
 def public_course() -> dict:
@@ -116,7 +104,10 @@ def is_teacher(request: Request) -> bool:
 
 @app.get("/course.js", include_in_schema=False)
 async def course_js():
-    body = "window.COURSE = " + json.dumps(public_course(), ensure_ascii=False) + ";\n" + PROGRESS_JS
+    body = (
+        "window.COURSE = " + json.dumps(public_course(), ensure_ascii=False) + ";\n"
+        + COURSE_BOOT_JS + "\n" + progress_js()
+    )
     return Response(body, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 

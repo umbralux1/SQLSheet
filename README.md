@@ -23,7 +23,8 @@ Everything is in the `Makefile`; run `make` to see the list.
 | `make open` | Open the trainer and the lessons page in the browser |
 | `make results` | After changing a lesson: run all its SQL on PostgreSQL and save the expected results to `course_results.json` (needs Node); commit that file |
 | `make check` | Check the code and the lessons, that `course_results.json` is up to date, and that answers stay hidden |
-| `make deploy` | Run the checks, refuse if something is not committed, then push to GitHub; Render deploys from there |
+| `make test` | Run the JavaScript tests in `tests/` (Node); covers the progress code |
+| `make deploy` | Run the checks and tests, refuse if something is not committed, then push to GitHub; Render deploys from there |
 | `make deploy-hook` | Ask Render to redeploy right away (`RENDER_DEPLOY_HOOK=<url> make deploy-hook`) |
 | `make status` | Show uncommitted files and commits not pushed yet |
 | `make clean` | Remove Python caches |
@@ -38,7 +39,7 @@ uvicorn main:app --reload --port 8001  # if port 8000 is taken
 
 An internet connection is required: the PostgreSQL engine and fonts load from a CDN.
 
-The deployed app needs only Python. Node is used only by `make results`: the server has no
+The deployed app needs only Python. Node is used by `make results` and `make test`: the server has no
 database and checks a student's result against `course_results.json`, worked out on the same
 PGlite version as the browser uses (`package.json` and `static/pg-worker.js` must name the same one).
 Pages reach the database only through `static/pg-engine.js`, so a lesson that needs several real
@@ -49,6 +50,7 @@ connections can get a server-backed engine with the same methods.
 - `main.py` — FastAPI app, serves the pages, `/course.js`, `/api/*` and the collaboration socket
 - `static/index.html` — the whole trainer (HTML + CSS + JS)
 - `static/lessons.html` — the course page: theory, tables and tasks
+- `static/progress.js` — how much of each lesson is solved, and the saved solutions, in the browser; the server puts it into `/course.js` and the tests import it
 - `static/textsel.js` — shared text selections for collaboration rooms
 - Translations (`T`), sample data (`SEED`) and lessons (`LESSONS`) are at the top of the `<script>` in `index.html`
 
@@ -58,7 +60,9 @@ connections can get a server-backed engine with the same methods.
 Analytics (10 lessons), and for each ready lesson
 the theory, its tables, tasks and answers for teachers. **Solve** opens the trainer
 with that lesson's database (`/?lesson=1&task=3`); after **Run** the result is
-checked against the reference answer. Progress is saved in the browser.
+checked against the reference answer. Progress and the text of a solution are saved in the browser.
+Next to the progress bar, **Reset progress** clears this lesson's marks and saved solutions
+after a confirmation; other lessons, the trainer's free draft and the language stay as they are.
 
 What is ready and what comes next: `COURSE_PLAN.md` (in Russian).
 
@@ -162,7 +166,7 @@ uvicorn main:app --reload --port 8001
 
 Открой http://127.0.0.1:8001/. Нужен интернет: движок PostgreSQL и шрифты загружаются с CDN.
 
-Развёрнутому приложению нужен только Python. Node нужен только для `make results`.
+Развёрнутому приложению нужен только Python. Node нужен для `make results` и `make test`.
 
 ### Совместная работа
 
@@ -210,6 +214,9 @@ uvicorn main:app --reload --port 8001
 (10 уроков), а для готовых уроков теория, таблицы,
 задания и ответы для преподавателя. Кнопка **Решить** открывает тренажёр с базой урока
 (`/?lesson=1&task=3`), и после **Выполнить** результат сверяется с эталонным ответом.
+Прогресс и текст решения хранятся в браузере. Рядом с полосой прогресса кнопка
+**Сбросить прогресс** после подтверждения снимает отметки урока и удаляет его сохранённые
+решения; другие уроки, свободный черновик тренажёра и язык не меняются.
 Весь контент курса — в `course.py`: чтобы добавить урок, заполни `theory`,
 `seed`, `tables`, `tasks` (у каждого задания нужен `answer`) и поставь `available: true`.
 
@@ -237,5 +244,5 @@ uvicorn main:app --reload --port 8001
 
 Все команды в `Makefile`, список — `make`. Основные: `make install` (окружение и зависимости),
 `make run` (запуск на порту 8001), `make run-lan` (запуск для других компьютеров в сети),
-`make results` (после изменения урока: прогнать его SQL на PostgreSQL и сохранить эталоны в `course_results.json`, нужен Node), `make check` (проверка кода, уроков и актуальности эталонов), `make deploy` (проверка, затем push
+`make results` (после изменения урока: прогнать его SQL на PostgreSQL и сохранить эталоны в `course_results.json`, нужен Node), `make check` (проверка кода, уроков и актуальности эталонов), `make test` (тесты JavaScript в `tests/`), `make deploy` (проверка и тесты, затем push
 на GitHub, откуда Render развернёт новую версию).

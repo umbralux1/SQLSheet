@@ -81,6 +81,11 @@ article{min-width:0;display:grid;gap:28px}
 .progress span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .btn{display:inline-flex;align-items:center;font:inherit;font-weight:600;font-size:14px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-fg);border-radius:4px;padding:7px 14px;cursor:pointer;text-decoration:none}
 .btn.ghost{background:var(--panel);color:var(--fg);border-color:var(--line-strong)}
+.btn.danger{background:var(--panel);border-color:var(--err);color:var(--err)}
+.btn.danger:hover:not([aria-disabled="true"]){background:var(--err-bg)}
+.btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.progress .reset-wrap{display:inline-flex;font-size:14px;color:var(--fg)}
 section{display:grid;gap:12px}
 section h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0;font-weight:600}
 .theory{max-width:68ch}
@@ -213,7 +218,9 @@ const T={
    rewriteTag:'Rewrite', truthTag:'Truth table', predictTag:'Predict', extraHead:'Extra practice', extraMeta:(n,d)=>`${n} more tasks · ${d} solved`, extraTask:n=>`Extra ${n}`,
    extraText:'Optional tasks on the same topics, for homework or more practice. They do not count towards finishing the lesson.',
    rows:n=>`${n} rows`, result:n=>`Result: ${n} ${n===1?'row':'rows'}`, solved:(a,b)=>`${a} of ${b} tasks solved`, start:'Start lesson in the trainer', cont:'Continue in the trainer',
-   solve:'Solve →', again:'Solve again →', task:n=>`Task ${n}`, answers:'For the teacher', answer:'Answer', tips:'Teaching tips', teacherOnly:'Answers and teaching tips are visible to the teacher only.', login:'Log in', logout:'Log out', user:'Username', pass:'Password', wrongLogin:'Wrong username or password.', teacherIn:'You are logged in as teacher. The answer is shown on each task page in the trainer.', loginFail:'Could not reach the server. Answers need the app running on a server.',
+   solve:'Solve →', again:'Solve again →', reset:'Reset progress', resetNone:'No progress to reset yet.',
+   resetConfirm:(s,d)=>`Reset this lesson's progress? Tasks solved: ${s}, saved solutions: ${d}. The marks and saved solutions of this lesson will be deleted. This cannot be undone.`,
+   task:n=>`Task ${n}`, answers:'For the teacher', answer:'Answer', tips:'Teaching tips', teacherOnly:'Answers and teaching tips are visible to the teacher only.', login:'Log in', logout:'Log out', user:'Username', pass:'Password', wrongLogin:'Wrong username or password.', teacherIn:'You are logged in as teacher. The answer is shown on each task page in the trainer.', loginFail:'Could not reach the server. Answers need the app running on a server.',
    soonText:'This lesson is not ready yet. Lesson 1 is available now.', back:'Open lesson 1', number:'number', text:'text'},
  ru:{live:'Онлайн', connecting:'Подключение…', offline:'Нет связи, переподключаюсь…', room:'комната', you:'ты', yourName:'Твоё имя', copyLink:'Скопировать ссылку', copied:'Ссылка скопирована', alone:'Пока здесь только ты. Отправь ссылку, чтобы позвать кого-то.',
    brand2:'Табличка', title:'SQL Табличка — уроки', navTrainer:'Тренажёр', navLessons:'Уроки', roadmap:'План курса',
@@ -221,7 +228,9 @@ const T={
    rewriteTag:'Преобразование', truthTag:'Таблица истинности', predictTag:'Предсказание', extraHead:'Дополнительная практика', extraMeta:(n,d)=>`ещё ${n} заданий · решено ${d}`, extraTask:n=>`Доп. ${n}`,
    extraText:'Необязательные задания на те же темы: для домашней работы или чтобы потренироваться ещё. На прохождение урока они не влияют.',
    rows:n=>`${n} стр.`, result:n=>`Результат: строк — ${n}`, solved:(a,b)=>`Решено ${a} из ${b}`, start:'Начать урок в тренажёре', cont:'Продолжить в тренажёре',
-   solve:'Решить →', again:'Решить ещё раз →', task:n=>`Задание ${n}`, answers:'Для преподавателя', answer:'Ответ', tips:'Советы преподавателю', teacherOnly:'Ответы и советы видит только преподаватель.', login:'Войти', logout:'Выйти', user:'Логин', pass:'Пароль', wrongLogin:'Неверный логин или пароль.', teacherIn:'Ты вошёл как преподаватель. Ответ показывается на странице каждого задания в тренажёре.', loginFail:'Нет связи с сервером. Ответы доступны, только когда приложение запущено на сервере.',
+   solve:'Решить →', again:'Решить ещё раз →', reset:'Сбросить прогресс', resetNone:'Сбрасывать пока нечего: прогресса нет.',
+   resetConfirm:(s,d)=>`Сбросить прогресс урока? Решено задач: ${s}, сохранённых решений: ${d}. Отметки и сохранённые решения этого урока будут удалены. Это нельзя отменить.`,
+   task:n=>`Задание ${n}`, answers:'Для преподавателя', answer:'Ответ', tips:'Советы преподавателю', teacherOnly:'Ответы и советы видит только преподаватель.', login:'Войти', logout:'Выйти', user:'Логин', pass:'Пароль', wrongLogin:'Неверный логин или пароль.', teacherIn:'Ты вошёл как преподаватель. Ответ показывается на странице каждого задания в тренажёре.', loginFail:'Нет связи с сервером. Ответы доступны, только когда приложение запущено на сервере.',
    soonText:'Этот урок ещё готовится. Сейчас доступен урок 1.', back:'Открыть урок 1', number:'число', text:'текст'}
 };
 let lang='en'; try{const s=localStorage.getItem('sqlt-lang'); if(s==='ru'||s==='en') lang=s}catch(e){}
@@ -274,6 +283,10 @@ function sheet(t){   // a table of the lesson, from the results worked out ahead
   return h+'</tbody></table>';
 }
 
+function resetTotals(l){   // what the reset button would remove from this lesson
+  return {solved:COURSE_PROGRESS.get(l.id).length, solutions:COURSE_PROGRESS.solutions(l)};
+}
+
 function renderLesson(){
   const id=currentId(), l=COURSE.lessons.find(x=>x.id===id)||COURSE.lessons[0], el=$('lesson');
   if(!l.available){
@@ -285,6 +298,8 @@ function renderLesson(){
   const mainIdx=[...l.tasks.keys()].filter(i=>!l.tasks[i].extra), extraIdx=[...l.tasks.keys()].filter(i=>l.tasks[i].extra);
   const total=mainIdx.length, pos={}; mainIdx.forEach((i,n)=>pos[i]=n+1); extraIdx.forEach((i,n)=>pos[i]=n+1);
   const solved={has:i=>ids.has(l.tasks[i].id), size:COURSE_PROGRESS.count(l)}, extraDone=COURSE_PROGRESS.count(l,true);
+  const totals=resetTotals(l), canReset=totals.solved+totals.solutions>0;
+  const resetHint=esc(L.resetNone), resetOff=canReset?'':` aria-disabled="true" aria-describedby="reset-none" title="${resetHint}"`;
   const firstOpen=mainIdx.find(i=>!solved.has(i)), next=(firstOpen==null?mainIdx[0]:firstOpen)+1;
   const tablesHtml=l.tables.map(name=>{const t=l.preview.find(x=>x.name===name);
     return `<div class="tcard"><header><b>${esc(name)}</b><small>${L.rows(t.count)}</small></header><div class="sheetwrap">${sheet(t)}</div></div>`}).join('');
@@ -303,7 +318,8 @@ function renderLesson(){
       <h2>${esc(l.title[lang])}</h2>
       <p>${esc(l.topics[lang])}</p>
       <div class="progress"><div class="bar"><i style="width:${Math.round(solved.size/total*100)}%"></i></div><span>${L.solved(solved.size,total)}</span>
-        <a class="btn" href="./?lesson=${l.id}&task=${encodeURIComponent(l.tasks[next-1].id)}">${solved.size?L.cont:L.start}</a></div>
+        <a class="btn" href="./?lesson=${l.id}&task=${encodeURIComponent(l.tasks[next-1].id)}">${solved.size?L.cont:L.start}</a>
+        <span class="reset-wrap"><button class="btn danger small" id="reset-progress"${resetOff}>${esc(L.reset)}</button>${canReset?'':`<span class="sr-only" id="reset-none">${resetHint}</span>`}</span></div>
     </div>
     <section><h3>${L.theory}</h3><div class="theory">${l.theory[lang]}</div></section>
     <section><h3>${L.tables}</h3><div class="tables">${tablesHtml}</div></section>
@@ -316,6 +332,18 @@ function renderLesson(){
       <div class="teacher" id="teacher"></div>
     </section>`;
 }
+
+/* One delegated handler: the lesson head, and the reset button in it, are redrawn on every render. */
+$('lesson').addEventListener('click',e=>{
+  const btn=e.target.closest('#reset-progress'); if(!btn||btn.getAttribute('aria-disabled')==='true') return;
+  const id=currentId(), l=COURSE.lessons.find(x=>x.id===id);
+  if(!l||!l.available) return;
+  const {solved,solutions}=resetTotals(l);
+  if(!solved&&!solutions) return;
+  if(!confirm(L.resetConfirm(solved,solutions))) return;
+  COURSE_PROGRESS.clearLesson(l);
+  renderRoadmap(); renderLesson(); renderTeacher();
+});
 
 let teacher=false;
 async function refreshTeacher(){ try{const r=await fetch('api/me');teacher=r.ok&&(await r.json()).teacher}catch(e){teacher=false} renderTeacher() }

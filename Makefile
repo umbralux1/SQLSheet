@@ -2,6 +2,7 @@
 #
 #   make install      create venv/ and install the dependencies
 #   make results      after changing a lesson: work out its expected results on PostgreSQL
+#   make test         run the JavaScript tests (Node)
 #   make run          start the server with auto-reload
 #   make deploy       check, then push to GitHub (Render deploys from there)
 
@@ -13,7 +14,7 @@ BRANCH ?= main
 URL     = http://127.0.0.1:$(PORT)
 
 .DEFAULT_GOAL := help
-.PHONY: help install results run run-lan start open check clean deploy deploy-hook status
+.PHONY: help install results test run run-lan start open check clean deploy deploy-hook status
 
 help: ## Show this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[32mmake %-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -28,6 +29,9 @@ install: ## Create venv/ and install requirements.txt
 
 results: ## After changing a lesson: run its SQL on PostgreSQL and save course_results.json (needs Node)
 	@$(PYTHON) scripts/build_results.py
+
+test: ## Run the JavaScript tests (node --test)
+	@node --test tests/*.test.mjs
 
 run: ## Start locally with auto-reload (port 8001, change with PORT=…)
 	$(UVICORN) main:app --reload --port $(PORT)
@@ -50,7 +54,7 @@ check: ## Check the code, the lessons and that course_results.json is up to date
 clean: ## Remove Python caches
 	find . -name "__pycache__" -not -path "./$(VENV)/*" -type d -prune -exec rm -rf {} +
 
-deploy: check ## Check, then push to GitHub; Render deploys automatically
+deploy: check test ## Check and test, then push to GitHub; Render deploys automatically
 	@if [ -n "$$(git status --porcelain)" ]; then \
 	  echo "You have uncommitted changes. Commit them first:"; git status --short; exit 1; \
 	fi

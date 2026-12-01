@@ -1133,7 +1133,7 @@ function trackPrefix(){                 // "SQL for Analytics · " in front of "
 }
 function codeKey(i){
   if(!COURSE_LESSON) return 'sqlt-draft-'+lang;
-  const t=COURSE_LESSON.tasks[i]; return t?'sqlt-code-'+t.id:null;
+  const t=COURSE_LESSON.tasks[i]; return t?COURSE_PROGRESS.codeKey(t.id):null;
 }
 function saveCode(src){
   const key=codeKey(activeLesson); if(!key) return;
