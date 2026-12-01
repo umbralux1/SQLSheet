@@ -49,3 +49,17 @@ Text selection sharing (`static/textsel.js`) was checked on 2026-11-15 in two ta
 - First load from an empty cache and phones are unmeasured (about 15 MB before compression; about 1.2 s to start with the engine cached).
 - Concurrency lessons (locks, isolation levels) need several connections, which PGlite lacks. Decision: most lessons stay on PGlite, and those lessons get a separate real PostgreSQL. Not built yet.
 - Branch `feat/pglite` is merged and can be deleted.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues in `umbralux1/SQLSheet`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
